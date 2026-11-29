@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+build
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+.env
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
