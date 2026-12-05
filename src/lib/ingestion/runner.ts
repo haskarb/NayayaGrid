@@ -2,19 +2,29 @@ import { prisma } from "@/lib/db";
 import { runCsvOrJsonAdapter, CsvUploadInput } from "./csvAdapter";
 import { runDataGovAdapter } from "./dataGovAdapter";
 import { runNjdgPublicCheck } from "./njdgAdapter";
+import {
+  runStagesOrDelayAdapter,
+  StagesOrDelayUploadInput,
+} from "./stagesCsvAdapter";
 import { AdapterOutcome, IngestionSource, IngestionTrigger } from "./types";
 
 export interface RunIngestionOptions {
   triggeredBy?: IngestionTrigger;
   upload?: CsvUploadInput;
+  stagesUpload?: StagesOrDelayUploadInput;
 }
 
 export async function runIngestion(
   source: Exclude<IngestionSource, "njdg_baseline">,
   options: RunIngestionOptions = {}
 ) {
+  const isUpload =
+    source === "csv_upload" ||
+    source === "stages_upload" ||
+    source === "delay_reasons_upload";
+
   const triggeredBy: IngestionTrigger =
-    options.triggeredBy ?? (source === "csv_upload" ? "upload" : "manual");
+    options.triggeredBy ?? (isUpload ? "upload" : "manual");
 
   const run = await prisma.ingestionRun.create({
     data: {
@@ -35,12 +45,17 @@ export async function runIngestion(
       outcome = await runNjdgPublicCheck();
     } else if (source === "csv_upload" && options.upload) {
       outcome = await runCsvOrJsonAdapter(run.id, options.upload);
+    } else if (
+      (source === "stages_upload" || source === "delay_reasons_upload") &&
+      options.stagesUpload
+    ) {
+      outcome = await runStagesOrDelayAdapter(run.id, options.stagesUpload);
     } else {
       outcome = {
         status: "FAILED",
         recordsProcessed: 0,
         recordsUpserted: 0,
-        message: "Missing upload payload for csv_upload ingestion.",
+        message: `Missing upload payload for ${source} ingestion.`,
       };
     }
   } catch (err) {

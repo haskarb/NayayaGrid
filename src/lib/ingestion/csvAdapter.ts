@@ -1,6 +1,7 @@
 import { parse } from "csv-parse/sync";
 import { prisma } from "@/lib/db";
 import { normalizeStateCode } from "@/lib/india-states";
+import { parseDateInput, todayUtc } from "./dates";
 import { AdapterOutcome, NormalizedPendencyRowSchema } from "./types";
 
 export interface CsvUploadInput {
@@ -75,12 +76,7 @@ export async function runCsvOrJsonAdapter(
     };
   }
 
-  const fallbackDate = input.defaultAsOfDate
-    ? new Date(input.defaultAsOfDate)
-    : new Date();
-  const normalizedFallbackDate = Number.isNaN(fallbackDate.getTime())
-    ? new Date()
-    : fallbackDate;
+  const normalizedFallbackDate = parseDateInput(input.defaultAsOfDate) ?? todayUtc();
 
   let upserted = 0;
   const warnings: string[] = [];
@@ -112,6 +108,17 @@ export async function runCsvOrJsonAdapter(
     let criminalPending = criminalRaw ?? 0;
     let totalPending = totalRaw ?? civilPending + criminalPending;
 
+    // With a total and only one of civil/criminal, the other is the remainder.
+    if (totalRaw !== null && (civilRaw === null) !== (criminalRaw === null)) {
+      const remainder = totalRaw - (civilRaw ?? criminalRaw ?? 0);
+      if (remainder < 0) {
+        warnings.push(`Row ${i + 1} (${stateCode}): civil/criminal count exceeds total`);
+        continue;
+      }
+      if (civilRaw === null) civilPending = remainder;
+      else criminalPending = remainder;
+    }
+
     if (totalPending > 0 && civilRaw === null && criminalRaw === null) {
       civilPending = Math.round(totalPending * 0.28);
       criminalPending = totalPending - civilPending;
@@ -134,14 +141,11 @@ export async function runCsvOrJsonAdapter(
     });
 
     const rawDate = getCol(row, ["as_of_date", "date", "asofdate"]);
-    const d = rawDate ? new Date(String(rawDate)) : normalizedFallbackDate;
-    if (Number.isNaN(d.getTime())) {
+    const asOfDate = rawDate ? parseDateInput(rawDate) : normalizedFallbackDate;
+    if (!asOfDate) {
       warnings.push(`Row ${i + 1} (${stateCode}): invalid as_of_date`);
       continue;
     }
-    const asOfDate = new Date(
-      Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-    );
 
     const a1 = toInt(getCol(row, ["age_under_1_yr", "under_1_yr", "ageUnder1Yr"]));
     const a2 = toInt(getCol(row, ["age_1_to_3_yrs", "1_to_3_yrs", "age1To3Yrs"]));

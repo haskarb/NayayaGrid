@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-export type IngestionSource = "data_gov_in" | "njdg_public" | "csv_upload" | "njdg_baseline";
+export type IngestionSource =
+  | "data_gov_in"
+  | "njdg_public"
+  | "csv_upload"
+  | "stages_upload"
+  | "delay_reasons_upload"
+  | "njdg_baseline";
 export type IngestionTrigger = "seed" | "manual" | "cron" | "upload";
 export type IngestionStatus = "RUNNING" | "SUCCESS" | "PARTIAL" | "FAILED" | "BLOCKED";
 

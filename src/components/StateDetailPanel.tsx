@@ -541,6 +541,74 @@ export function StateDetailPanel({
         </div>
       </div>
 
+      {/* Where Cases Are Stuck */}
+      <div className="rounded-xl border border-[#E4DFD3] bg-[#FAF9F5] p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[#14213D]">
+            Where Cases Are Stuck
+          </span>
+          <Link
+            href={`/stages?state=${st.code}`}
+            className="text-[11px] font-semibold text-amber-800 hover:underline"
+          >
+            Full Funnel →
+          </Link>
+        </div>
+
+        {detail?.stageBreakdown && detail.stageBreakdown.length > 0 ? (
+          <>
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+              {detail.stageBreakdown.map((sg) => (
+                <div
+                  key={sg.stage}
+                  style={{ width: `${sg.pct}%`, backgroundColor: sg.color }}
+                  title={`${sg.label}: ${sg.pct}% (${fmtCompact(sg.total)})`}
+                />
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600">
+              {detail.stageBreakdown.map((sg) => (
+                <span key={sg.stage} className="inline-flex items-center gap-1">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: sg.color }}
+                  />
+                  <span>
+                    {sg.shortLabel}{" "}
+                    <strong className="font-mono-num text-[#14213D]">
+                      {sg.pct}%
+                    </strong>
+                  </span>
+                </span>
+              ))}
+            </div>
+          </>
+        ) : !st.topStage ? (
+          <div className="text-[11px] text-slate-500">
+            No stage data recorded for this State/UT.
+          </div>
+        ) : (
+          <div className="flex items-center justify-between text-[11px] text-slate-600">
+            <span>
+              Evidence: <strong className="font-mono-num">{st.evidencePct}%</strong> ·
+              Summons: <strong className="font-mono-num">{st.summonsPct}%</strong>
+            </span>
+            <span className="text-slate-400">Primary: {st.topStage}</span>
+          </div>
+        )}
+        {detail?.delayReasons[0] && (
+          <div className="mt-2 border-t border-[#E4DFD3]/80 pt-1.5 text-[11px] text-slate-600">
+            Top delay reason:{" "}
+            <strong className="text-[#9B2226]">
+              {detail.delayReasons[0].label}
+            </strong>{" "}
+            <span className="font-mono-num">
+              ({detail.delayReasons[0].pctOfTagged}% of tagged)
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Governing High Court */}
       {detail?.highCourt && (
         <div className="rounded-xl border border-[#E4DFD3] bg-[#14213D] p-3.5 text-white">

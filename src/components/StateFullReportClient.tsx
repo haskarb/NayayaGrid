@@ -25,7 +25,16 @@ export function StateFullReportClient({
   detail: StateDetailResponse;
 }) {
   const { fmtCompact, fmtExact } = useNumberFormat();
-  const { state: st, history, ageBuckets, highCourt, nationalAverages } = detail;
+  const {
+    state: st,
+    history,
+    ageBuckets,
+    highCourt,
+    nationalAverages,
+    stageBreakdown,
+    delayReasons,
+    taggedCoveragePct,
+  } = detail;
 
   const civilPct =
     st.totalPending > 0 ? (st.civilPending / st.totalPending) * 100 : 0;
@@ -327,6 +336,111 @@ export function StateFullReportClient({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Trial Stage Bottlenecks & Delay Reasons */}
+      <section className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-2xl border border-[#E4DFD3] bg-white p-5 shadow-xs">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif-display text-lg font-bold text-[#14213D]">
+                Trial Stage Bottlenecks
+              </h2>
+              <p className="text-xs text-slate-500">
+                Where cases are currently stalled (Civil vs. Criminal)
+              </p>
+            </div>
+            <Link
+              href={`/stages?state=${st.code}`}
+              className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Stage Explorer →
+            </Link>
+          </div>
+          {stageBreakdown.length === 0 && (
+            <p className="mb-2 text-xs text-slate-500">
+              No stage data recorded for this State/UT.
+            </p>
+          )}
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={stageBreakdown}
+                layout="vertical"
+                margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
+              >
+                <XAxis type="number" hide />
+                <YAxis
+                  type="category"
+                  dataKey="shortLabel"
+                  width={100}
+                  tick={{ fontSize: 11, fill: "#334155", fontWeight: 600 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  formatter={(val: number, name: string) => [
+                    fmtExact(val),
+                    name === "civil" ? "Civil" : "Criminal",
+                  ]}
+                  contentStyle={{
+                    borderRadius: 10,
+                    border: "1px solid #E4DFD3",
+                    fontSize: 12,
+                  }}
+                />
+                <Bar dataKey="civil" stackId="a" fill="#1D4ED8" barSize={20} />
+                <Bar
+                  dataKey="criminal"
+                  stackId="a"
+                  fill="#B91C1C"
+                  radius={[0, 6, 6, 0]}
+                  barSize={20}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#E4DFD3] bg-white p-5 shadow-xs">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif-display text-lg font-bold text-[#14213D]">
+                Recorded Reasons for Delay
+              </h2>
+              <p className="text-xs text-slate-500">
+                Share across {taggedCoveragePct.toFixed(1)}% of docket with
+                NJDG delay tags
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2.5">
+            {delayReasons.length === 0 && (
+              <p className="text-xs text-slate-500">
+                No delay reasons recorded for this State/UT.
+              </p>
+            )}
+            {delayReasons.map((dr) => (
+              <div key={dr.reason}>
+                <div className="mb-1 flex items-center justify-between text-xs">
+                  <span className="font-medium text-[#14213D]">{dr.label}</span>
+                  <span className="font-mono-num text-slate-600">
+                    {fmtCompact(dr.count)} ({dr.pctOfTagged.toFixed(1)}%)
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, dr.pctOfTagged * 2.2)}%`,
+                      backgroundColor: dr.color,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </section>
 
       {/* Historical Snapshots Table */}

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Scale, Map, Landmark, Database } from "lucide-react";
+import { Scale, Map, Landmark, Database, Layers } from "lucide-react";
 import { useNumberFormat } from "./NumberFormatContext";
 
 const NAV_ITEMS = [
   { href: "/", label: "India Map", icon: Map },
+  { href: "/stages", label: "Case Stages", icon: Layers },
   { href: "/high-courts", label: "High Courts", icon: Landmark },
   { href: "/pipeline", label: "Data Pipeline", icon: Database },
 ];

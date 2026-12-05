@@ -19,17 +19,19 @@ model HighCourt {
 }
 
 model StateUT {
-  code              String             @id
+  code              String                  @id
   name              String
   geoName           String
-  type              String             // "STATE" | "UT"
-  region            String             // "North" | "South" | "East" | "West" | "Central" | "Northeast"
+  type              String                  // "STATE" | "UT"
+  region            String                  // "North" | "South" | "East" | "West" | "Central" | "Northeast"
   highCourtCode     String
-  highCourt         HighCourt          @relation(fields: [highCourtCode], references: [code])
+  highCourt         HighCourt               @relation(fields: [highCourtCode], references: [code])
   population2024    Int
   sanctionedJudges  Int
   workingJudges     Int
   snapshots         PendencySnapshot[]
+  stageSnapshots    StagePendencySnapshot[]
+  delaySnapshots    DelayReasonSnapshot[]
 
   @@index([highCourtCode])
   @@index([region])
@@ -60,35 +62,68 @@ model PendencySnapshot {
 }
 
 model HighCourtSnapshot {
-  id             Int           @id @default(autoincrement())
-  highCourtCode  String
-  highCourt      HighCourt     @relation(fields: [highCourtCode], references: [code], onDelete: Cascade)
-  asOfDate       DateTime
-  totalPending   Int
-  civilPending   Int
+  id              Int           @id @default(autoincrement())
+  highCourtCode   String
+  highCourt       HighCourt     @relation(fields: [highCourtCode], references: [code], onDelete: Cascade)
+  asOfDate        DateTime
+  totalPending    Int
+  civilPending    Int
   criminalPending Int
-  ageOver5Yrs    Int
-  ageOver10Yrs   Int
-  source         String
-  ingestionRunId Int?
-  ingestionRun   IngestionRun? @relation(fields: [ingestionRunId], references: [id], onDelete: SetNull)
+  ageOver5Yrs     Int
+  ageOver10Yrs    Int
+  source          String
+  ingestionRunId  Int?
+  ingestionRun    IngestionRun? @relation(fields: [ingestionRunId], references: [id], onDelete: SetNull)
 
   @@unique([highCourtCode, asOfDate, source])
   @@index([asOfDate])
 }
 
+model StagePendencySnapshot {
+  id             Int           @id @default(autoincrement())
+  stateCode      String
+  state          StateUT       @relation(fields: [stateCode], references: [code], onDelete: Cascade)
+  asOfDate       DateTime
+  caseType       String        // "CIVIL" | "CRIMINAL"
+  stage          String        // StageKey
+  count          Int
+  source         String
+  ingestionRunId Int?
+  ingestionRun   IngestionRun? @relation(fields: [ingestionRunId], references: [id], onDelete: SetNull)
+
+  @@unique([stateCode, asOfDate, caseType, stage, source])
+  @@index([stateCode, asOfDate])
+}
+
+model DelayReasonSnapshot {
+  id             Int           @id @default(autoincrement())
+  stateCode      String
+  state          StateUT       @relation(fields: [stateCode], references: [code], onDelete: Cascade)
+  asOfDate       DateTime
+  reason         String        // DelayReasonKey
+  count          Int
+  source         String
+  ingestionRunId Int?
+  ingestionRun   IngestionRun? @relation(fields: [ingestionRunId], references: [id], onDelete: SetNull)
+
+  @@unique([stateCode, asOfDate, reason, source])
+  @@index([stateCode, asOfDate])
+}
+
 model IngestionRun {
-  id               Int                 @id @default(autoincrement())
+  id               Int                     @id @default(autoincrement())
   source           String
-  status           String              // "RUNNING" | "SUCCESS" | "PARTIAL" | "FAILED" | "BLOCKED"
-  triggeredBy      String              // "seed" | "manual" | "cron" | "upload"
-  recordsProcessed Int                 @default(0)
-  recordsUpserted  Int                 @default(0)
+  status           String                  // "RUNNING" | "SUCCESS" | "PARTIAL" | "FAILED" | "BLOCKED"
+  triggeredBy      String                  // "seed" | "manual" | "cron" | "upload"
+  recordsProcessed Int                     @default(0)
+  recordsUpserted  Int                     @default(0)
   message          String?
-  startedAt        DateTime            @default(now())
+  startedAt        DateTime                @default(now())
   finishedAt       DateTime?
   stateSnapshots   PendencySnapshot[]
   hcSnapshots      HighCourtSnapshot[]
+  stageSnapshots   StagePendencySnapshot[]
+  delaySnapshots   DelayReasonSnapshot[]
 
   @@index([startedAt])
 }

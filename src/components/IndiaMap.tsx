@@ -19,7 +19,9 @@ export type MapMetric =
   | "casesPerMillion"
   | "casesPerJudge"
   | "over5YrPct"
-  | "criminalPct";
+  | "criminalPct"
+  | "evidencePct"
+  | "summonsPct";
 
 export const MAP_METRICS: {
   key: MapMetric;
@@ -56,6 +58,18 @@ export const MAP_METRICS: {
     label: "Criminal Share %",
     shortLabel: "Criminal %",
     description: "Percentage of total backlog that is criminal",
+  },
+  {
+    key: "evidencePct",
+    label: "Stuck in Evidence %",
+    shortLabel: "Evidence %",
+    description: "Share of docket stalled at witness examination & evidence",
+  },
+  {
+    key: "summonsPct",
+    label: "Stuck at Summons %",
+    shortLabel: "Summons %",
+    description: "Share of docket waiting on summons, notice, or appearance",
   },
 ];
 
@@ -190,7 +204,9 @@ export function IndiaMap({
       };
     });
 
+    const isStageMetric = metric === "evidencePct" || metric === "summonsPct";
     const values = states
+      .filter((s) => !isStageMetric || s.topStage)
       .map((s) => s[metric])
       .filter((v) => Number.isFinite(v) && v >= 0);
 
@@ -217,12 +233,23 @@ export function IndiaMap({
         return `${item.over5YrPct.toFixed(1)}%`;
       case "criminalPct":
         return `${item.criminalPct.toFixed(1)}%`;
+      case "evidencePct":
+        return item.topStage ? `${item.evidencePct.toFixed(1)}%` : "No data";
+      case "summonsPct":
+        return item.topStage ? `${item.summonsPct.toFixed(1)}%` : "No data";
     }
   };
 
   const formatBreakValue = (val: number, m: MapMetric): string => {
     if (m === "totalPending") return fmtCompact(val);
-    if (m === "over5YrPct" || m === "criminalPct") return `${val.toFixed(0)}%`;
+    if (
+      m === "over5YrPct" ||
+      m === "criminalPct" ||
+      m === "evidencePct" ||
+      m === "summonsPct"
+    ) {
+      return `${val.toFixed(0)}%`;
+    }
     return fmtCompact(val);
   };
 
@@ -310,7 +337,9 @@ export function IndiaMap({
               {paths.map((item) => {
                 const st = item.code ? stateByCode.get(item.code) : undefined;
                 const fill =
-                  st && colorScale
+                  st &&
+                  colorScale &&
+                  (st.topStage || (metric !== "evidencePct" && metric !== "summonsPct"))
                     ? colorScale(st[metric])
                     : "#E2E8F0";
                 const isSelected = Boolean(item.code && selectedCode === item.code);

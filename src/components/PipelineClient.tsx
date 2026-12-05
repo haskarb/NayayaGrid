@@ -44,6 +44,9 @@ export function PipelineClient({ initialRuns, config }: PipelineClientProps) {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [pasteText, setPasteText] = useState("");
+  const [datasetType, setDatasetType] = useState<
+    "pendency" | "stages" | "delay_reasons"
+  >("pendency");
   const [asOfDate, setAsOfDate] = useState(
     new Date().toISOString().slice(0, 10)
   );
@@ -99,12 +102,19 @@ export function PipelineClient({ initialRuns, config }: PipelineClientProps) {
     setBusySource("csv_upload");
     setFeedback(null);
     try {
+      const endpoint =
+        datasetType === "pendency"
+          ? "/api/pipeline/upload"
+          : "/api/pipeline/upload-stages";
       let res: Response;
       if (selectedFile) {
         const fd = new FormData();
         fd.append("file", selectedFile);
+        if (datasetType !== "pendency") {
+          fd.append("datasetType", datasetType);
+        }
         if (asOfDate) fd.append("asOfDate", asOfDate);
-        res = await fetch("/api/pipeline/upload", {
+        res = await fetch(endpoint, {
           method: "POST",
           body: fd,
         });
@@ -112,10 +122,11 @@ export function PipelineClient({ initialRuns, config }: PipelineClientProps) {
         const trimmed = pasteText.trim();
         const format =
           trimmed.startsWith("[") || trimmed.startsWith("{") ? "json" : "csv";
-        res = await fetch("/api/pipeline/upload", {
+        res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            ...(datasetType !== "pendency" ? { datasetType } : {}),
             format,
             content: trimmed,
             asOfDate: asOfDate || undefined,
@@ -291,7 +302,7 @@ export function PipelineClient({ initialRuns, config }: PipelineClientProps) {
                 Direct Snapshot Import
               </span>
               <a
-                href="/api/pipeline/template"
+                href={`/api/pipeline/template?type=${datasetType}`}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 hover:underline"
               >
                 <Download className="h-3 w-3" />
@@ -301,6 +312,28 @@ export function PipelineClient({ initialRuns, config }: PipelineClientProps) {
             <h2 className="font-serif-display mt-3 text-lg font-bold text-[#14213D]">
               Upload CSV / JSON Snapshot
             </h2>
+            <div className="mt-2.5 flex flex-wrap gap-1">
+              {(
+                [
+                  ["pendency", "Pendency Totals"],
+                  ["stages", "Case Stages"],
+                  ["delay_reasons", "Delay Reasons"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setDatasetType(key)}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                    datasetType === key
+                      ? "bg-[#14213D] text-white"
+                      : "border border-[#E4DFD3] bg-[#F7F5F0] text-slate-600 hover:bg-amber-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="mt-3 space-y-2.5">
               <div className="flex items-center gap-2">
                 <label className="text-[11px] font-semibold text-slate-600">
@@ -323,7 +356,13 @@ export function PipelineClient({ initialRuns, config }: PipelineClientProps) {
                 rows={2}
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
-                placeholder="Or paste CSV/JSON rows (state,as_of_date,civil_pending,criminal_pending)..."
+                placeholder={
+                  datasetType === "stages"
+                    ? "Or paste CSV/JSON (state,as_of_date,case_type,stage,count)..."
+                    : datasetType === "delay_reasons"
+                      ? "Or paste CSV/JSON (state,as_of_date,reason,count)..."
+                      : "Or paste CSV/JSON rows (state,as_of_date,civil_pending,criminal_pending)..."
+                }
                 className="w-full rounded-xl border border-[#E4DFD3] bg-[#FAF9F5] p-2 font-mono-num text-[11px] text-[#14213D] placeholder:text-slate-400 focus:border-amber-500 focus:outline-none"
               />
             </div>

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { normalizeStateCode } from "@/lib/india-states";
+import { buildUtcDate, parseDateInput, todayUtc } from "./dates";
 import { AdapterOutcome, NormalizedPendencyRowSchema } from "./types";
 
 function toNonNegInt(val: unknown): number | null {
@@ -10,14 +11,20 @@ function toNonNegInt(val: unknown): number | null {
   return Math.round(n);
 }
 
-function pickField(record: Record<string, unknown>, candidates: string[]): unknown {
+function pickField(
+  record: Record<string, unknown>,
+  candidates: string[],
+  pattern?: RegExp,
+  exclude?: RegExp
+): unknown {
   for (const key of candidates) {
     if (record[key] !== undefined && record[key] !== null && record[key] !== "") {
       return record[key];
     }
   }
+  const entries = Object.entries(record);
   const lowerMap = new Map(
-    Object.entries(record).map(([k, v]) => [k.toLowerCase().trim(), v])
+    entries.map(([k, v]) => [k.toLowerCase().trim(), v])
   );
   for (const key of candidates) {
     const val = lowerMap.get(key.toLowerCase());
@@ -25,7 +32,22 @@ function pickField(record: Record<string, unknown>, candidates: string[]): unkno
       return val;
     }
   }
+  if (pattern) {
+    for (const [k, v] of entries) {
+      if (exclude?.test(k)) continue;
+      if (pattern.test(k) && v !== undefined && v !== null && v !== "") {
+        return v;
+      }
+    }
+  }
   return undefined;
+}
+
+function parseDatasetDate(title?: string, updatedDate?: string): Date {
+  // Match DD-MM-YYYY or DD/MM/YYYY in OGD dataset titles like "as on 21-03-2025"
+  const m = title?.match(/(\d{2})[-/](\d{2})[-/](\d{4})/);
+  const fromTitle = m ? buildUtcDate(Number(m[3]), Number(m[2]), Number(m[1])) : null;
+  return fromTitle ?? parseDateInput(updatedDate) ?? todayUtc();
 }
 
 function distributeAgesFromShares(
@@ -67,7 +89,7 @@ export async function runDataGovAdapter(
 ): Promise<AdapterOutcome> {
   const apiKey = (process.env.DATA_GOV_API_KEY || "").trim();
   const resourceId = (
-    process.env.DATA_GOV_RESOURCE_ID || "909348af-833d-4a9a-a1db-779dfbb7f3fe"
+    process.env.DATA_GOV_RESOURCE_ID || "a1e98ec9-d564-4895-b074-e2ff293c8b70"
   ).trim();
 
   if (!apiKey) {
@@ -84,6 +106,8 @@ export async function runDataGovAdapter(
   let offset = 0;
   const limit = 100;
   let totalAvailable = Infinity;
+  let datasetTitle: string | undefined;
+  let datasetUpdated: string | undefined;
 
   try {
     while (offset < totalAvailable && offset < 1000) {
@@ -109,12 +133,24 @@ export async function runDataGovAdapter(
       }
 
       const json = (await res.json()) as {
+        title?: string;
+        updated_date?: string;
         records?: Record<string, unknown>[];
         total?: number;
         count?: number;
         status?: string;
         message?: string;
+        error?: string;
       };
+
+      if (json.error) {
+        return {
+          status: "FAILED",
+          recordsProcessed: 0,
+          recordsUpserted: 0,
+          message: `data.gov.in API error: ${json.error}`,
+        };
+      }
 
       if (!Array.isArray(json.records)) {
         return {
@@ -127,6 +163,8 @@ export async function runDataGovAdapter(
         };
       }
 
+      datasetTitle = datasetTitle ?? json.title;
+      datasetUpdated = datasetUpdated ?? json.updated_date;
       allRecords.push(...json.records);
       totalAvailable = typeof json.total === "number" ? json.total : json.records.length;
       if (json.records.length < limit) break;
@@ -150,24 +188,25 @@ export async function runDataGovAdapter(
     };
   }
 
-  const todayDate = new Date();
-  const defaultAsOf = new Date(
-    Date.UTC(todayDate.getUTCFullYear(), todayDate.getUTCMonth(), todayDate.getUTCDate())
-  );
-
+  const defaultAsOf = parseDatasetDate(datasetTitle, datasetUpdated);
   let upserted = 0;
   const warnings: string[] = [];
 
   for (const rec of allRecords) {
-    const rawState = pickField(rec, [
-      "state_ut",
-      "state_uts",
-      "state_ut_name",
-      "states_uts",
-      "state",
-      "state_name",
-      "name_of_state",
-    ]);
+    const rawState = pickField(
+      rec,
+      [
+        "states_ut",
+        "state_ut",
+        "state_uts",
+        "states_uts",
+        "state_ut_name",
+        "state",
+        "state_name",
+        "name_of_state",
+      ],
+      /state/i
+    );
     const stateCode = normalizeStateCode(rawState ? String(rawState) : null);
     if (!stateCode) {
       if (rawState && !/total|india/i.test(String(rawState))) {
@@ -177,43 +216,73 @@ export async function runDataGovAdapter(
     }
 
     const civilRaw = toNonNegInt(
-      pickField(rec, ["civil", "civil_cases", "civil_pending", "pending_civil_cases"])
+      pickField(
+        rec,
+        ["civil", "civil_cases", "civil_pending", "pending_civil_cases"],
+        /civil/i
+      )
     );
     const criminalRaw = toNonNegInt(
-      pickField(rec, ["criminal", "criminal_cases", "criminal_pending", "pending_criminal_cases"])
+      pickField(
+        rec,
+        ["criminal", "criminal_cases", "criminal_pending", "pending_criminal_cases"],
+        /criminal/i
+      )
     );
     const totalRaw = toNonNegInt(
-      pickField(rec, ["total", "total_cases", "total_pending", "total_pending_cases"])
+      pickField(
+        rec,
+        [
+          "number_of_pending_cases",
+          "total",
+          "total_cases",
+          "total_pending",
+          "total_pending_cases",
+        ],
+        /(___both|total.*pending|pending.*total|pending_cases)/i,
+        /civil|criminal/i
+      )
     );
-
-    let civilPending = civilRaw ?? 0;
-    let criminalPending = criminalRaw ?? 0;
-    let totalPending = totalRaw ?? civilPending + criminalPending;
-
-    if (totalPending > 0 && civilRaw === null && criminalRaw === null) {
-      civilPending = Math.round(totalPending * 0.28);
-      criminalPending = totalPending - civilPending;
-    } else if (civilPending + criminalPending !== totalPending && civilRaw !== null && criminalRaw !== null) {
-      totalPending = civilPending + criminalPending;
-    }
-
-    if (totalPending <= 0) continue;
 
     const prev = await prisma.pendencySnapshot.findFirst({
       where: { stateCode },
       orderBy: { asOfDate: "desc" },
     });
 
-    const rawDate = pickField(rec, ["as_of_date", "date", "year", "updated_on"]);
-    let asOfDate = defaultAsOf;
-    if (rawDate) {
-      const parsed = new Date(String(rawDate));
-      if (!Number.isNaN(parsed.getTime())) {
-        asOfDate = new Date(
-          Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate())
-        );
+    let civilPending = civilRaw ?? 0;
+    let criminalPending = criminalRaw ?? 0;
+    let totalPending = totalRaw ?? civilPending + criminalPending;
+
+    // With a total and only one of civil/criminal, the other is the remainder.
+    if (totalRaw !== null && (civilRaw === null) !== (criminalRaw === null)) {
+      const remainder = totalRaw - (civilRaw ?? criminalRaw ?? 0);
+      if (remainder < 0) {
+        warnings.push(`${stateCode}: civil/criminal count exceeds total`);
+        continue;
       }
+      if (civilRaw === null) civilPending = remainder;
+      else criminalPending = remainder;
     }
+
+    if (totalPending > 0 && civilRaw === null && criminalRaw === null) {
+      const prevCivilShare =
+        prev && prev.totalPending > 0
+          ? prev.civilPending / prev.totalPending
+          : 0.28;
+      civilPending = Math.round(totalPending * prevCivilShare);
+      criminalPending = totalPending - civilPending;
+    } else if (
+      civilRaw !== null &&
+      criminalRaw !== null &&
+      civilPending + criminalPending !== totalPending
+    ) {
+      totalPending = civilPending + criminalPending;
+    }
+
+    if (totalPending <= 0) continue;
+
+    const rawDate = pickField(rec, ["as_of_date", "date", "year", "updated_on"]);
+    const asOfDate = parseDateInput(rawDate) ?? defaultAsOf;
 
     const ages = distributeAgesFromShares(totalPending, prev);
     const parsed = NormalizedPendencyRowSchema.safeParse({
@@ -261,7 +330,7 @@ export async function runDataGovAdapter(
     recordsUpserted: upserted,
     message:
       upserted > 0
-        ? `Synced ${upserted} state/UT snapshots from data.gov.in resource ${resourceId}.`
+        ? `Synced ${upserted} state/UT snapshots (${defaultAsOf.toISOString().slice(0, 10)}) from data.gov.in${datasetTitle ? `: "${datasetTitle}"` : ` resource ${resourceId}`}.`
         : `Fetched ${allRecords.length} records from data.gov.in but matched 0 state rows.`,
     warnings,
   };

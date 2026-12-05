@@ -278,6 +278,7 @@ const STATE_CODE_SET = new Set(STATES_META.map((s) => s.code));
 const ALIAS_TO_CODE: Record<string, string> = {
   // Official & historical spellings
   "andaman and nicobar islands": "AN",
+  "andman and nicobar islands": "AN",
   "andaman & nicobar islands": "AN",
   "andaman & nicobar island": "AN",
   "andaman and nicobar": "AN",

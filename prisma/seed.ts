@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { HIGH_COURTS_META, STATES_META } from "../src/lib/india-states";
+import { DELAY_REASON_DEFS, STAGE_DEFS } from "../src/lib/stages";
 
 const prisma = new PrismaClient();
 
@@ -253,8 +254,143 @@ async function main() {
     hcSnapCount++;
   }
 
+  // 6. Seed StagePendencySnapshot (36 states x 2 caseTypes x 5 stages = 360 rows)
+  //    and DelayReasonSnapshot (36 states x 7 reasons = 252 rows) for latestDate
+  const distributeExact = (total: number, rawWeights: number[]): number[] => {
+    const sumW = rawWeights.reduce((a, b) => a + b, 0);
+    const norm = rawWeights.map((w) => w / sumW);
+    const counts = norm.map((w) => Math.floor(total * w));
+    const remainder = total - counts.reduce((a, b) => a + b, 0);
+    let maxIdx = 0;
+    for (let i = 1; i < norm.length; i++) {
+      if (norm[i] > norm[maxIdx]) maxIdx = i;
+    }
+    counts[maxIdx] += remainder;
+    return counts;
+  };
+
+  let stageSnapCount = 0;
+  let delaySnapCount = 0;
+  const metroSet = new Set(["DL", "MH", "KA", "TN", "GJ", "CH", "KL", "TS"]);
+
+  for (let sIdx = 0; sIdx < STATES_META.length; sIdx++) {
+    const st = STATES_META[sIdx];
+    const base = STATE_BASELINES[st.code];
+    const total2025 = base.total2025;
+    const criminalTotal = Math.round(total2025 * base.criminalShare);
+    const civilTotal = total2025 - criminalTotal;
+    const over5Share = base.ageWeights[3] + base.ageWeights[4];
+    const isMetro = metroSet.has(st.code);
+    const jitter = ((sIdx % 5) - 2) * 0.008;
+
+    const criminalWeights = [
+      0.265 + (base.criminalShare - 0.7) * 0.12 - (isMetro ? 0.025 : 0) + jitter,
+      0.16 + (isMetro ? 0.005 : 0) - jitter * 0.5,
+      0.405 + (over5Share - 0.24) * 0.22 - (isMetro ? 0.02 : 0),
+      0.10 + (isMetro ? 0.02 : 0) - jitter * 0.5,
+      0.07 + (isMetro ? 0.02 : 0),
+    ];
+
+    const civilWeights = [
+      0.215 - (isMetro ? 0.02 : 0) + jitter,
+      0.15 + jitter * 0.5,
+      0.355 + (over5Share - 0.24) * 0.18 - (isMetro ? 0.015 : 0),
+      0.14 + (isMetro ? 0.015 : 0) - jitter * 0.5,
+      0.14 + (isMetro ? 0.02 : 0),
+    ];
+
+    const crimCounts = distributeExact(criminalTotal, criminalWeights);
+    const civCounts = distributeExact(civilTotal, civilWeights);
+
+    for (let i = 0; i < STAGE_DEFS.length; i++) {
+      const stageKey = STAGE_DEFS[i].key;
+
+      await prisma.stagePendencySnapshot.upsert({
+        where: {
+          stateCode_asOfDate_caseType_stage_source: {
+            stateCode: st.code,
+            asOfDate: latestDate,
+            caseType: "CRIMINAL",
+            stage: stageKey,
+            source: "njdg_baseline",
+          },
+        },
+        update: { count: crimCounts[i], ingestionRunId: baselineRun.id },
+        create: {
+          stateCode: st.code,
+          asOfDate: latestDate,
+          caseType: "CRIMINAL",
+          stage: stageKey,
+          count: crimCounts[i],
+          source: "njdg_baseline",
+          ingestionRunId: baselineRun.id,
+        },
+      });
+
+      await prisma.stagePendencySnapshot.upsert({
+        where: {
+          stateCode_asOfDate_caseType_stage_source: {
+            stateCode: st.code,
+            asOfDate: latestDate,
+            caseType: "CIVIL",
+            stage: stageKey,
+            source: "njdg_baseline",
+          },
+        },
+        update: { count: civCounts[i], ingestionRunId: baselineRun.id },
+        create: {
+          stateCode: st.code,
+          asOfDate: latestDate,
+          caseType: "CIVIL",
+          stage: stageKey,
+          count: civCounts[i],
+          source: "njdg_baseline",
+          ingestionRunId: baselineRun.id,
+        },
+      });
+      stageSnapCount += 2;
+    }
+
+    // Calibrate tagged delay reasons (~37.4% of total docket tagged, matching NJDG ~1.78 Cr / 4.76 Cr)
+    const taggedShare = 0.34 + (base.criminalShare - 0.5) * 0.12;
+    const taggedTotal = Math.max(10, Math.round(total2025 * taggedShare));
+    const delayWeights = [
+      0.345 + (isMetro ? 0.02 : 0) + jitter, // Counsel Not Available
+      0.18 + (base.criminalShare - 0.65) * 0.25, // Accused Absconding
+      0.155 + (over5Share - 0.24) * 0.12, // Witness Missing
+      0.13 + (isMetro ? 0.025 : 0) - jitter * 0.5, // Stayed by Higher Court
+      0.085, // Awaiting Documents
+      0.055 - (base.criminalShare - 0.65) * 0.08, // Parties Not Interested
+      0.05, // Other Procedural
+    ];
+    const delayCounts = distributeExact(taggedTotal, delayWeights);
+
+    for (let i = 0; i < DELAY_REASON_DEFS.length; i++) {
+      await prisma.delayReasonSnapshot.upsert({
+        where: {
+          stateCode_asOfDate_reason_source: {
+            stateCode: st.code,
+            asOfDate: latestDate,
+            reason: DELAY_REASON_DEFS[i].key,
+            source: "njdg_baseline",
+          },
+        },
+        update: { count: delayCounts[i], ingestionRunId: baselineRun.id },
+        create: {
+          stateCode: st.code,
+          asOfDate: latestDate,
+          reason: DELAY_REASON_DEFS[i].key,
+          count: delayCounts[i],
+          source: "njdg_baseline",
+          ingestionRunId: baselineRun.id,
+        },
+      });
+      delaySnapCount++;
+    }
+  }
+
   console.log(
-    `Seed complete: ${HIGH_COURTS_META.length} High Courts, ${STATES_META.length} States/UTs, ${stateSnapCount} State snapshots, ${hcSnapCount} High Court snapshots.`
+    `Seed complete: ${HIGH_COURTS_META.length} High Courts, ${STATES_META.length} States/UTs, ${stateSnapCount} State snapshots, ${hcSnapCount} High Court snapshots, ${stageSnapCount} Stage snapshots, ${delaySnapCount} Delay Reason snapshots.`
   );
 }
 
