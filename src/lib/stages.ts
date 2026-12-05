@@ -186,3 +186,18 @@ export function normalizeDelayReasonKey(
   }
   return null;
 }
+
+/** Sources whose stage and delay-reason figures are modelled by the seed script. */
+export const ESTIMATED_SOURCES: ReadonlySet<string> = new Set(["njdg_baseline"]);
+
+const SOURCE_LABELS: Record<string, string> = {
+  njdg_baseline: "Built-in baseline",
+  data_gov_in: "data.gov.in",
+  csv_upload: "Uploaded file",
+  stages_upload: "Uploaded file",
+  delay_reasons_upload: "Uploaded file",
+};
+
+export function sourceLabel(source: string): string {
+  return SOURCE_LABELS[source] ?? source;
+}

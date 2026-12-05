@@ -12,6 +12,7 @@ import {
   SMALL_UT_STRIP_CODES,
 } from "@/lib/india-states";
 import type { StateOverviewItem } from "@/lib/queries";
+import { EstimatedNote } from "./EstimatedNote";
 import { useNumberFormat } from "./NumberFormatContext";
 
 export type MapMetric =
@@ -312,6 +313,9 @@ export function IndiaMap({
           </button>
         </div>
       </div>
+
+      {(metric === "evidencePct" || metric === "summonsPct") &&
+        states.some((s) => s.stageEstimated) && <EstimatedNote className="mb-2" />}
 
       {/* Choropleth Canvas */}
       <div

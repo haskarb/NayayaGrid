@@ -3,6 +3,7 @@ import {
   DELAY_DEF_MAP,
   DELAY_REASON_DEFS,
   DelayReasonKey,
+  ESTIMATED_SOURCES,
   STAGE_DEF_MAP,
   STAGE_DEFS,
   StageKey,
@@ -42,6 +43,7 @@ export interface StateOverviewItem {
   evidencePct: number;
   summonsPct: number;
   topStage: string | null;
+  stageEstimated: boolean;
   rankByTotal: number;
 }
 
@@ -197,7 +199,9 @@ async function loadOverview() {
   ]);
 
   const stageByState = new Map<string, Map<string, number>>();
+  const estimatedStageStates = new Set<string>();
   for (const row of stageRows) {
+    if (ESTIMATED_SOURCES.has(row.source)) estimatedStageStates.add(row.stateCode);
     const map = stageByState.get(row.stateCode) ?? new Map<string, number>();
     map.set(row.stage, (map.get(row.stage) ?? 0) + row.count);
     stageByState.set(row.stateCode, map);
@@ -322,6 +326,7 @@ async function loadOverview() {
       yoyChangePct: Number(yoyChangePct.toFixed(1)),
       evidencePct: Number(evidencePct.toFixed(1)),
       summonsPct: Number(summonsPct.toFixed(1)),
+      stageEstimated: estimatedStageStates.has(st.code),
       topStage:
         stageSum > 0 ? STAGE_DEF_MAP.get(maxStageKey)?.shortLabel ?? null : null,
     });
@@ -518,6 +523,8 @@ export interface StateDetailResponse {
   }[];
   taggedTotal: number;
   taggedCoveragePct: number;
+  stageEstimated: boolean;
+  delayEstimated: boolean;
 }
 
 export async function getStateDetailData(
@@ -733,6 +740,8 @@ export async function getStateDetailData(
     delayReasons: taggedTotal > 0 ? delayReasons : [],
     taggedTotal,
     taggedCoveragePct,
+    stageEstimated: stateItem.stageEstimated,
+    delayEstimated: delayRows.some((row) => ESTIMATED_SOURCES.has(row.source)),
   };
 }
 
@@ -918,6 +927,8 @@ export interface BottlenecksResponse {
     taggedCoveragePct: number;
     asOfDate: string;
     stageAsOfDate: string | null;
+    stageEstimated: boolean;
+    delayEstimated: boolean;
   };
   stages: BottleneckStageItem[];
   delayReasons: BottleneckDelayItem[];
@@ -1127,6 +1138,14 @@ export async function getBottlenecksData(
           : 0,
       asOfDate: selectedState?.asOfDate ?? overview.summary.asOfDate,
       stageAsOfDate,
+      stageEstimated: stageRows.some(
+        (row) =>
+          targetCodes.includes(row.stateCode) && ESTIMATED_SOURCES.has(row.source)
+      ),
+      delayEstimated: delayRows.some(
+        (row) =>
+          targetCodes.includes(row.stateCode) && ESTIMATED_SOURCES.has(row.source)
+      ),
     },
     stages,
     delayReasons: taggedTotal > 0 ? delayReasons : [],

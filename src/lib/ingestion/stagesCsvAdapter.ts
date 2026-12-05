@@ -133,9 +133,9 @@ export async function runStagesOrDelayAdapter(
       const rawType = String(
         getCol(row, ["case_type", "casetype", "type", "category"]) ?? ""
       ).trim();
-      const caseType = /^civ(il)?/i.test(rawType)
+      const caseType = /^civ(il)?\b/i.test(rawType)
         ? "CIVIL"
-        : /^crim(inal)?/i.test(rawType)
+        : /^crim(inal)?\b/i.test(rawType)
           ? "CRIMINAL"
           : null;
       if (!caseType) {

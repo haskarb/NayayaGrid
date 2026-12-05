@@ -17,6 +17,8 @@ import {
 } from "recharts";
 import type { StateDetailResponse } from "@/lib/queries";
 import { formatDateShort } from "@/lib/format";
+import { EstimatedBadge, EstimatedNote } from "./EstimatedNote";
+import { sourceLabel } from "@/lib/stages";
 import { useNumberFormat } from "./NumberFormatContext";
 
 export function StateFullReportClient({
@@ -34,6 +36,8 @@ export function StateFullReportClient({
     stageBreakdown,
     delayReasons,
     taggedCoveragePct,
+    stageEstimated,
+    delayEstimated,
   } = detail;
 
   const civilPct =
@@ -51,7 +55,7 @@ export function StateFullReportClient({
           <span>Back to India Map</span>
         </Link>
         <span className="font-mono-num text-xs text-slate-500">
-          Latest Snapshot: {formatDateShort(st.asOfDate)} ({st.source})
+          Latest Snapshot: {formatDateShort(st.asOfDate)} ({sourceLabel(st.source)})
         </span>
       </div>
 
@@ -344,11 +348,12 @@ export function StateFullReportClient({
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h2 className="font-serif-display text-lg font-bold text-[#14213D]">
-                Trial Stage Bottlenecks
+                Trial Stage Bottlenecks {stageEstimated && <EstimatedBadge />}
               </h2>
               <p className="text-xs text-slate-500">
                 Where cases are currently stalled (Civil vs. Criminal)
               </p>
+              {stageEstimated && <EstimatedNote className="mt-1" />}
             </div>
             <Link
               href={`/stages?state=${st.code}`}
@@ -406,12 +411,13 @@ export function StateFullReportClient({
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h2 className="font-serif-display text-lg font-bold text-[#14213D]">
-                Recorded Reasons for Delay
+                Reasons for Delay {delayEstimated && <EstimatedBadge />}
               </h2>
               <p className="text-xs text-slate-500">
-                Share across {taggedCoveragePct.toFixed(1)}% of docket with
-                NJDG delay tags
+                Share across {taggedCoveragePct.toFixed(1)}% of docket with delay
+                tags
               </p>
+              {delayEstimated && <EstimatedNote className="mt-1" />}
             </div>
           </div>
           <div className="space-y-2.5">
@@ -483,7 +489,7 @@ export function StateFullReportClient({
                     {fmtExact(row.ageOver10Yrs)}
                   </td>
                   <td className="px-3 py-2 text-right font-sans text-slate-500">
-                    {row.source}
+                    {sourceLabel(row.source)}
                   </td>
                 </tr>
               ))}

@@ -3,7 +3,7 @@ import { runIngestion } from "@/lib/ingestion/runner";
 
 function isAuthorized(req: Request): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
-  if (!secret) return true;
+  if (!secret) return process.env.NODE_ENV !== "production";
   const header = req.headers.get("authorization") || "";
   return header === `Bearer ${secret}`;
 }

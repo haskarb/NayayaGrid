@@ -27,6 +27,7 @@ import type {
   StateDetailResponse,
   StateOverviewItem,
 } from "@/lib/queries";
+import { EstimatedBadge } from "./EstimatedNote";
 import { useNumberFormat } from "./NumberFormatContext";
 
 interface StateDetailPanelProps {
@@ -547,6 +548,7 @@ export function StateDetailPanel({
           <span className="text-xs font-semibold text-[#14213D]">
             Where Cases Are Stuck
           </span>
+          {(detail?.stageEstimated || detail?.delayEstimated) && <EstimatedBadge />}
           <Link
             href={`/stages?state=${st.code}`}
             className="text-[11px] font-semibold text-amber-800 hover:underline"

@@ -24,6 +24,7 @@ import {
 } from "recharts";
 import type { BottlenecksResponse, StateBottleneckRow } from "@/lib/queries";
 import { formatDateShort } from "@/lib/format";
+import { EstimatedBadge, EstimatedNote } from "./EstimatedNote";
 import { useNumberFormat } from "./NumberFormatContext";
 
 type CaseTypeFilter = "ALL" | "CRIMINAL" | "CIVIL";
@@ -159,9 +160,12 @@ export function StagesClient({
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
             Analyze trial lifecycle bottlenecks from Summons &amp; Appearance to
-            Evidence and Final Arguments, alongside NJDG-recorded reasons for
+            Evidence and Final Arguments, alongside reasons for
             delay across States &amp; UTs.
           </p>
+          {(data.summary.stageEstimated || data.summary.delayEstimated) && (
+            <EstimatedNote className="mt-2" />
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -208,7 +212,10 @@ export function StagesClient({
       <section className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#E4DFD3] bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Biggest Stage Bottleneck</span>
+            <span className="flex items-center gap-1.5">
+              Biggest Stage Bottleneck
+              {data.summary.stageEstimated && <EstimatedBadge />}
+            </span>
             <Layers className="h-4 w-4 text-[#B91C1C]" />
           </div>
           <div className="mt-2 font-serif-display text-lg font-bold text-[#14213D]">
@@ -232,7 +239,10 @@ export function StagesClient({
 
         <div className="rounded-2xl border border-[#E4DFD3] bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>#1 Recorded Delay Reason</span>
+            <span className="flex items-center gap-1.5">
+              #1 Delay Reason
+              {data.summary.delayEstimated && <EstimatedBadge />}
+            </span>
             <AlertTriangle className="h-4 w-4 text-amber-700" />
           </div>
           <div className="mt-2 font-serif-display text-lg font-bold text-[#14213D]">
@@ -287,7 +297,8 @@ export function StagesClient({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-serif-display text-lg font-bold text-[#14213D]">
-                Trial Lifecycle Funnel ({scopeLabel})
+                Trial Lifecycle Funnel ({scopeLabel}){" "}
+                {data.summary.stageEstimated && <EstimatedBadge />}
               </h2>
               <p className="text-xs text-slate-500">
                 Sequential stages from initial summons to final judgment &amp;
@@ -411,7 +422,8 @@ export function StagesClient({
         <div className="flex flex-col justify-between rounded-2xl border border-[#E4DFD3] bg-white p-5 shadow-xs lg:col-span-5">
           <div>
             <h2 className="font-serif-display text-lg font-bold text-[#14213D]">
-              NJDG Reasons for Delay ({scopeLabel})
+              Reasons for Delay ({scopeLabel}){" "}
+              {data.summary.delayEstimated && <EstimatedBadge />}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Primary administrative &amp; litigant causes logged for older
@@ -476,10 +488,9 @@ export function StagesClient({
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-950">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              In NJDG, explicit delay-reason codes are actively populated for ~
-              {data.summary.taggedCoveragePct.toFixed(1)}% of pending matters
-              (mostly cases older than 2 years); remaining recent filings do not
-              yet carry a delay tag.
+              {data.summary.delayEstimated
+                ? "These delay-reason figures include estimates modelled from state totals; they are not NJDG-recorded."
+                : `Delay reasons are tagged for ${data.summary.taggedCoveragePct.toFixed(1)}% of pending matters; the rest carry no delay tag.`}
             </span>
           </div>
         </div>

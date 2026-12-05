@@ -11,12 +11,12 @@ import {
   AlertTriangle,
   Users,
   ArrowUpRight,
-  Database,
 } from "lucide-react";
 import type { OverviewResponse, StateOverviewItem } from "@/lib/queries";
 import { formatDateShort } from "@/lib/format";
 import { useNumberFormat } from "./NumberFormatContext";
 import { IndiaMap, MAP_METRICS, MapMetric } from "./IndiaMap";
+import { sourceLabel } from "@/lib/stages";
 import { StateDetailPanel } from "./StateDetailPanel";
 
 type SortKey =
@@ -94,14 +94,9 @@ export function DashboardClient({
               <Clock className="h-3 w-3" />
               Snapshot as of {formatDateShort(s.asOfDate)}
             </span>
-            <Link
-              href="/pipeline"
-              className="inline-flex items-center gap-1 rounded-full border border-[#E4DFD3] bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600 hover:border-amber-400 hover:text-[#14213D]"
-            >
-              <Database className="h-3 w-3 text-emerald-700" />
-              <span>Source: {s.primarySource}</span>
-              <span className="text-amber-700">· Manage Sync →</span>
-            </Link>
+            <span className="inline-flex items-center rounded-full border border-[#E4DFD3] bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+              Source: {sourceLabel(s.primarySource)}
+            </span>
           </div>
           <h1 className="font-serif-display text-2xl font-bold tracking-tight text-[#14213D] sm:text-3xl">
             Judicial Pendency Across Indian Courts
